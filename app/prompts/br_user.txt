@@ -1,0 +1,36 @@
+### System Inputs
+
+Domain Knowledge:
+{context_text}
+
+Past Task Memory:
+{memory_context}
+
+Team Rules & Past PR Feedback:
+{rules_context}
+
+Available Skills:
+- search_codebase
+- fetch_related_tasks
+- retrieve_rule_set
+
+---
+
+### Ticket
+
+Title:
+{title}
+
+Description:
+{description}
+
+---
+
+### Task
+
+Analyze the ticket using the provided inputs.
+
+- Use domain knowledge and memory where relevant
+- Follow team rules strictly
+- Avoid previously identified mistakes
+- If additional MCP tool calls are needed, include them in "search_queries"

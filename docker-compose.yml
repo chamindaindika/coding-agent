@@ -1,0 +1,29 @@
+version: '3.8'
+services:
+  api:
+    image: ai-agent
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: coding-agent
+    env_file: .env
+    environment:
+      - ENV=production
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./app:/app/app
+      - ./.env:/app/.env
+
+  vector-db:
+    container_name: qdrant
+    image: qdrant/qdrant
+    ports:
+      - "6333:6333"
+    environment:
+      - EMBEDDING_API_URL=http://localhost:6333/collections/codebase/embeddings
+      #      - QDRANT__SERVICE__API_KEY=secret_api_key
+      - EMBEDDING_API_KEY=secret_api_key
+    volumes:
+      - ./data:/qdrant/storage
