@@ -3,46 +3,64 @@ from typing import Any, List, Dict
 from app.schemas.analysis_schema import AnalysisResponse
 from app.prompts.prompt_loader import PromptLoader
 from app.infrastructure.llm_client import LLMClient
-from app.infrastructure.vector_db_client import VectorDbClient
-from app.dependencies import get_settings
 from app.exceptions.insufficient_input_exception import InsufficientInputException
+from app.skills.tool_definitions import get_tools_definitions
+from app.skills.skill_registry import SkillRegistry
 
 class BrAgent:
 
-    def __init__(self, llm_client: LLMClient, vector_db_client: VectorDbClient):
+    def __init__(self, skill_registry: SkillRegistry, llm_client: LLMClient):
         self.llm_client = llm_client
-        self.vector_db_client = vector_db_client
-        self.settings = get_settings()
+        self.skill_registry = skill_registry
 
     async def analyse(self, title: str, description: str) -> AnalysisResponse:
-        ticket_text = f"{title}\n{description}"
-        embedding = await self.llm_client.create_embedding(ticket_text)
-        context_result = await self.search_context(embedding)
-        contexts = self.get_relevant_contexts(context_result)
-        context_text = "\n\n".join(contexts)
-
         system_prompt = PromptLoader.load("br_system")
+#         rules_context = await rules_service.get_rules()
 
         template = PromptLoader.load("br_user")
         user_prompt = template.format(
-            context_text=context_text,
             title=title,
             description=description,
-            memory_context="",
             rules_context=""
         )
 
-        llm_output = await self.llm_client.chat_completion(system_prompt, user_prompt)
-        data: Any = json.loads(llm_output)
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt}
+        ]
+
+        tools = get_tools_definitions(self.skill_registry)
+
+        for _ in range(5):
+            msg = await self.llm_client.chat_completion(messages, tools)
+            print(f"[CHAT MESSAGE] {msg})")
+
+            if msg.tool_calls:
+                for tool_call in msg.tool_calls:
+                    name = tool_call.function.name
+                    args = json.loads(tool_call.function.arguments)
+
+                    result = await self.skill_registry.execute(name, args)
+
+                    print(f"[TOOL CALL] {name}({args}) | result{result}")
+
+                    messages.append(msg)
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": json.dumps(result)
+                    })
+
+                continue
+
+        data: Any = json.loads(msg.content)
 
         input_score = self.calculate_input_score(title, description)
-        context_score = self.calculate_context_score(context_result)
         output_score = self.calculate_output_score(data)
 
         confidence = (
             0.4 * input_score +
-            0.3 * context_score +
-            0.3 * output_score
+            0.6 * output_score
         )
 
         is_sufficient = (
@@ -60,12 +78,6 @@ class BrAgent:
         data["is_sufficient"] = is_sufficient
 
         return AnalysisResponse(**data)
-
-    async def search_context(self, embedding: List[float]) -> Dict[str, Any]:
-        return await self.vector_db_client.search(
-            query_vector=embedding,
-            top_k=5
-        )
 
     def get_relevant_contexts(self, context_result: List[Dict]) -> List[str]:
         contexts = []
@@ -90,15 +102,6 @@ class BrAgent:
             score += 0.3
 
         return min(score, 1.0)
-
-    def calculate_context_score(self, context_result: List[Dict]) -> float:
-        if not context_result:
-            return 0.0
-
-        avg_score = sum(r["score"] for r in context_result) / len(context_result)
-
-        # normalize (assuming cosine similarity ~0–1)
-        return min(avg_score, 1.0)
 
     def calculate_output_score(self, data: dict) -> float:
         score = 0.0

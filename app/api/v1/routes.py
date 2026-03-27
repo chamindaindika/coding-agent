@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from app.agents.br_agent import BrAgent
 from app.dependencies import (
-    get_settings,
     get_llm_client,
-    get_vector_db
+    get_settings,
+    get_skill_registry,
 )
 from app.exceptions.insufficient_input_exception import InsufficientInputException
 from app.orchestrator import Orchestrator
@@ -15,11 +15,14 @@ router = APIRouter()
 @router.post("/agent", response_model=AnalysisResponse)
 async def run_agent(
     request: AgentRequest,
-    llm_client = Depends(get_llm_client),
-    vector_client = Depends(get_vector_db)
+    skill_registry = Depends(get_skill_registry),
+    llm_client = Depends(get_llm_client)
 ):
     try:
-        return await Orchestrator(llm_client, vector_client).process(request)
+        return await Orchestrator(
+            skill_registry,
+            llm_client
+        ).process(request)
     except InsufficientInputException as e:
         raise HTTPException(
             status_code=422,

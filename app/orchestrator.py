@@ -6,6 +6,7 @@ from app.schemas.analysis_schema import AnalysisResponse
 from app.agents.br_agent import BrAgent
 from app.infrastructure.llm_client import LLMClient
 from app.infrastructure.vector_db_client import VectorDbClient
+from app.skills.skill_registry import SkillRegistry
 # from app.agents.design_agent import DesignAgent
 # from app.agents.dev_agent import DevAgent
 # from app.agents.review_agent import ReviewAgent
@@ -18,11 +19,12 @@ logger = logging.getLogger(__name__)
 
 class Orchestrator:
 
-    def __init__(self, llm_client: LLMClient, vector_db_client: VectorDbClient):
-        self.llm_client = llm_client
-        self.vector_db_client = vector_db_client
-
-        self.br_agent = BrAgent(self.llm_client, self.vector_db_client)
+    def __init__(
+        self,
+        skill_registry: SkillRegistry,
+        llm_client: LLMClient
+    ):
+        self.br_agent = BrAgent(skill_registry, llm_client)
 #         self.design_agent = DesignAgent()
 #         self.dev_agent = DevAgent()
 #         self.review_agent = ReviewAgent()
